@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>대관람차 역학적 에너지 보존</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f3;color:#1a1a1a;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.page{max-width:720px;width:100%;background:#fff;border-radius:16px;padding:28px;box-shadow:0 2px 16px rgba(0,0,0,.08)}
+h2{font-size:20px;font-weight:500;margin-bottom:4px}
+.subtitle{font-size:13px;color:#888;margin-bottom:18px}
+.hint{font-size:12px;color:#888;text-align:center;margin-bottom:12px}
+.top-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.card{background:#f5f5f3;border-radius:8px;padding:10px 14px}
+.card-lbl{font-size:11px;color:#888;margin-bottom:3px}
+.card-val{font-size:19px;font-weight:500}
+.graph-wrap{background:#f5f5f3;border-radius:8px;padding:10px;height:100%}
+.graph-lbl{font-size:11px;color:#888;margin-bottom:6px}
+.speed-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:13px;color:#888}
+.speed-row input{flex:1;accent-color:#3B8BD4}
+.formula-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fbox{background:#f5f5f3;border-radius:8px;padding:10px;text-align:center}
+.fbox-name{font-size:11px;color:#888;margin-bottom:3px}
+.fbox-eq{font-size:13px;font-weight:500}
+canvas{width:100%;display:block}
+#wc{cursor:grab;border-radius:8px}
+@media(max-width:540px){
+  .top-grid{grid-template-columns:1fr}
+  .cards{grid-template-columns:1fr 1fr}
+  .formula-row{grid-template-columns:1fr}
+}
+@media(prefers-color-scheme:dark){
+  body{background:#1a1a1a;color:#e0e0e0}
+  .page{background:#242424;box-shadow:0 2px 16px rgba(0,0,0,.4)}
+  .card,.graph-wrap,.fbox{background:#2e2e2e}
+  .card-lbl,.graph-lbl,.fbox-name,.subtitle,.hint,.speed-row{color:#888}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <h2>대관람차 역학적 에너지 보존</h2>
+  <p class="subtitle">물리 수행평가 시뮬레이션 — 마우스로 관람차를 잡고 돌려보세요!</p>
+  <div class="hint">마우스(또는 터치)로 관람차를 잡고 돌리세요. 빠를수록 KE↑, 높을수록 PE↑</div>
+
+  <div class="top-grid">
+    <canvas id="wc" width="320" height="320"></canvas>
+    <div class="graph-wrap">
+      <div class="graph-lbl">에너지 변화 그래프</div>
+      <canvas id="gc" width="300" height="278"></canvas>
+    </div>
+  </div>
+
+  <div class="speed-row">
+    <span>질량 m</span>
+    <input type="range" id="massR" min="50" max="300" value="100" step="10">
+    <span style="min-width:64px;font-weight:500;color:inherit"><span id="massV">100</span> kg</span>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="card-lbl">운동에너지 KE</div><div class="card-val" style="color:#E8593C" id="keV">0 J</div></div>
+    <div class="card"><div class="card-lbl">위치에너지 PE</div><div class="card-val" style="color:#3B8BD4" id="peV">0 J</div></div>
+    <div class="card"><div class="card-lbl">역학적 에너지 E</div><div class="card-val" style="color:#1D9E75" id="teV">0 J</div></div>
+  </div>
+
+  <div class="formula-row">
+    <div class="fbox"><div class="fbox-name">위치에너지</div><div class="fbox-eq">PE = mgh</div></div>
+    <div class="fbox"><div class="fbox-name">운동에너지</div><div class="fbox-eq">KE = ½mv²</div></div>
+    <div class="fbox"><div class="fbox-name">에너지 보존</div><div class="fbox-eq">E = KE + PE = 일정</div></div>
+  </div>
+</div>
+
+<script>
+const wCanvas=document.getElementById('wc');
+const wCtx=wCanvas.getContext('2d');
+const gCanvas=document.getElementById('gc');
+const gCtx=gCanvas.getContext('2d');
+const R_WORLD=60,g_acc=9.8;
+let angle=Math.PI/2,omega=0,dragging=false,lastAngle=null,lastDragTime=null,animId=null,lastFrameTime=null;
+
+function getMass(){return parseFloat(document.getElementById('massR').value)}
+function getEnergy(a){
+  const m=getMass(),h=R_WORLD+R_WORLD*Math.sin(a),E=m*g_acc*2*R_WORLD,PE=m*g_acc*h,KE=Math.max(0,E-PE),v=Math.sqrt(2*KE/m);
+  return{h,PE,KE,E,v}
+}
+function getCanvasAngle(e){
+  const rect=wCanvas.getBoundingClientRect(),sx=wCanvas.width/rect.width,sy=wCanvas.height/rect.height;
+  const cx=wCanvas.width/2,cy=wCanvas.height/2;
+  let px,py;
+  if(e.touches){px=e.touches[0].clientX;py=e.touches[0].clientY}
+  else{px=e.clientX;py=e.clientY}
+  return Math.atan2(-((py-rect.top)*sy-cy),((px-rect.left)*sx-cx))
+}
+wCanvas.addEventListener('mousedown',startDrag);
+wCanvas.addEventListener('touchstart',startDrag,{passive:true});
+window.addEventListener('mousemove',onDrag);
+window.addEventListener('touchmove',onDrag,{passive:true});
+window.addEventListener('mouseup',endDrag);
+window.addEventListener('touchend',endDrag);
+
+function startDrag(e){
+  dragging=true;wCanvas.style.cursor='grabbing';
+  lastAngle=getCanvasAngle(e);lastDragTime=performance.now();omega=0;
+  if(animId){cancelAnimationFrame(animId);animId=null}
+}
+function onDrag(e){
+  if(!dragging)return;
+  const now=performance.now(),a=getCanvasAngle(e);
+  let da=a-lastAngle;
+  if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;
+  angle+=da;
+  const dt=(now-lastDragTime)/1000;
+  if(dt>0.001)omega=da/dt;
+  lastAngle=a;lastDragTime=now;
+  drawWheel();drawGraph();updateCards()
+}
+function endDrag(){
+  if(!dragging)return;
+  dragging=false;wCanvas.style.cursor='grab';
+  lastFrameTime=null;animId=requestAnimationFrame(inertiaLoop)
+}
+function inertiaLoop(ts){
+  if(dragging){animId=null;return}
+  if(lastFrameTime===null)lastFrameTime=ts;
+  const dt=Math.min((ts-lastFrameTime)/1000,.05);lastFrameTime=ts;
+  omega*=Math.pow(0.97,dt*60);angle+=omega*dt;
+  drawWheel();drawGraph();updateCards();
+  if(Math.abs(omega)<0.005){omega=0;animId=null;return}
+  animId=requestAnimationFrame(inertiaLoop)
+}
+function isDark(){return window.matchMedia('(prefers-color-scheme:dark)').matches}
+
+function drawWheel(){
+  const W=wCanvas.width,H=wCanvas.height,cx=W/2,cy=H/2;
+  const scale=(Math.min(W,H)*.42)/80,r=R_WORLD*scale;
+  const dk=isDark();
+  wCtx.clearRect(0,0,W,H);
+  wCtx.strokeStyle=dk?'#444':'#ddd';wCtx.lineWidth=1;
+  wCtx.beginPath();wCtx.moveTo(20,cy+r+4);wCtx.lineTo(W-20,cy+r+4);wCtx.stroke();
+  wCtx.strokeStyle=dk?'#555':'#ccc';wCtx.lineWidth=2;
+  wCtx.beginPath();wCtx.moveTo(cx-12,cy);wCtx.lineTo(cx-20,cy+r+4);wCtx.moveTo(cx+12,cy);wCtx.lineTo(cx+20,cy+r+4);wCtx.stroke();
+  wCtx.strokeStyle=dk?'#3a3a3a':'#eee';wCtx.lineWidth=1;
+  for(let i=0;i<8;i++){const sa=(i/8)*Math.PI*2+angle;wCtx.beginPath();wCtx.moveTo(cx,cy);wCtx.lineTo(cx+r*Math.cos(sa),cy-r*Math.sin(sa));wCtx.stroke()}
+  wCtx.strokeStyle=dk?'#666':'#bbb';wCtx.lineWidth=2;
+  wCtx.beginPath();wCtx.arc(cx,cy,r,0,Math.PI*2);wCtx.stroke();
+  for(let i=0;i<8;i++){
+    const ga=(i/8)*Math.PI*2+angle,gx=cx+r*Math.cos(ga),gy=cy-r*Math.sin(ga);
+    wCtx.fillStyle=i===0?'#E8593C':(dk?'#444':'#ebebeb');
+    wCtx.strokeStyle=dk?'#666':'#bbb';wCtx.lineWidth=1;
+    wCtx.fillRect(gx-4.5,gy-4.5,9,9);wCtx.strokeRect(gx-4.5,gy-4.5,9,9)
+  }
+  wCtx.fillStyle=dk?'#777':'#999';wCtx.beginPath();wCtx.arc(cx,cy,7,0,Math.PI*2);wCtx.fill();
+  const ax=cx+r*Math.cos(angle),ay=cy-r*Math.sin(angle),bY=cy+r;
+  wCtx.strokeStyle='#3B8BD4';wCtx.lineWidth=1.5;wCtx.setLineDash([4,3]);
+  wCtx.beginPath();wCtx.moveTo(ax+18,bY);wCtx.lineTo(ax+18,ay);wCtx.stroke();wCtx.setLineDash([]);
+  wCtx.fillStyle='#3B8BD4';
+  [[ax+18,ay,ax+14,ay+7,ax+22,ay+7],[ax+18,bY,ax+14,bY-7,ax+22,bY-7]].forEach(p=>{wCtx.beginPath();wCtx.moveTo(p[0],p[1]);wCtx.lineTo(p[2],p[3]);wCtx.lineTo(p[4],p[5]);wCtx.fill()});
+  const{h,v}=getEnergy(angle);
+  wCtx.font='11px sans-serif';wCtx.textAlign='left';
+  wCtx.fillText('h='+h.toFixed(1)+'m',ax+24,(ay+bY)/2+4);
+  if(Math.abs(omega)>0.02){
+    const tX=-Math.sin(angle),tY=-Math.cos(angle),vL=Math.min(v*.5,r*.6);
+    wCtx.strokeStyle='#E8593C';wCtx.lineWidth=2;
+    wCtx.beginPath();wCtx.moveTo(ax,ay);wCtx.lineTo(ax+tX*vL,ay+tY*vL);wCtx.stroke();
+    const ex=ax+tX*vL,ey=ay+tY*vL,as=6;
+    wCtx.fillStyle='#E8593C';wCtx.beginPath();
+    wCtx.moveTo(ex,ey);wCtx.lineTo(ex-tX*as+(-tY)*as*.5,ey-tY*as+tX*as*.5);wCtx.lineTo(ex-tX*as-(-tY)*as*.5,ey-tY*as-tX*as*.5);wCtx.closePath();wCtx.fill()
+  }
+  const deg=((angle*180/Math.PI)%360+360)%360;
+  wCtx.fillStyle=dk?'#666':'#aaa';wCtx.font='11px sans-serif';wCtx.textAlign='center';
+  wCtx.fillText('θ = '+deg.toFixed(0)+'°',cx,cy+r+18)
+}
+
+function drawGraph(){
+  const W=gCanvas.width,H=gCanvas.height,pL=40,pR=12,pT=14,pB=26;
+  const dk=isDark();const{E}=getEnergy(angle);
+  gCtx.clearRect(0,0,W,H);
+  gCtx.strokeStyle=dk?'#444':'#ddd';gCtx.lineWidth=.5;
+  gCtx.beginPath();gCtx.moveTo(pL,pT);gCtx.lineTo(pL,H-pB);gCtx.moveTo(pL,H-pB);gCtx.lineTo(W-pR,H-pB);gCtx.stroke();
+  gCtx.fillStyle=dk?'#666':'#bbb';gCtx.font='9px sans-serif';gCtx.textAlign='center';
+  ['0°','90°','180°','270°','360°'].forEach((l,i)=>gCtx.fillText(l,pL+(i/4)*(W-pL-pR),H-pB+11));
+  gCtx.textAlign='right';gCtx.fillText('0',pL-3,H-pB+3);gCtx.fillText(Math.round(E),pL-3,pT+4);
+  const steps=200,toX=i=>pL+(i/steps)*(W-pL-pR),toY=v=>H-pB-(v/E)*(H-pT-pB);
+  [[true,'#3B8BD4'],[false,'#E8593C']].forEach(([isPE,col])=>{
+    gCtx.strokeStyle=col;gCtx.lineWidth=1.5;gCtx.beginPath();
+    for(let i=0;i<=steps;i++){const a=(i/steps)*Math.PI*2-Math.PI/2;const{PE,KE}=getEnergy(a);i===0?gCtx.moveTo(toX(i),toY(isPE?PE:KE)):gCtx.lineTo(toX(i),toY(isPE?PE:KE))}
+    gCtx.stroke()
+  });
+  gCtx.strokeStyle='#1D9E75';gCtx.lineWidth=1;gCtx.setLineDash([5,3]);
+  gCtx.beginPath();gCtx.moveTo(pL,toY(E));gCtx.lineTo(W-pR,toY(E));gCtx.stroke();gCtx.setLineDash([]);
+  const ni=(((angle+Math.PI/2)/(Math.PI*2))*steps%steps+steps)%steps;
+  const{PE,KE}=getEnergy(angle);
+  [[toY(PE),'#3B8BD4'],[toY(KE),'#E8593C']].forEach(([y,col])=>{gCtx.fillStyle=col;gCtx.beginPath();gCtx.arc(toX(ni),y,4,0,Math.PI*2);gCtx.fill()});
+  gCtx.font='9px sans-serif';gCtx.textAlign='left';
+  [[' PE','#3B8BD4'],[' KE','#E8593C'],[' E(일정)','#1D9E75']].forEach(([l,col],i)=>{
+    const lx=pL+6+i*68;gCtx.fillStyle=col;gCtx.fillRect(lx,pT+1,10,4);
+    gCtx.fillStyle=dk?'#aaa':'#666';gCtx.fillText(l,lx+12,pT+6)
+  })
+}
+
+function updateCards(){
+  const{PE,KE,E}=getEnergy(angle);
+  document.getElementById('keV').textContent=Math.round(KE).toLocaleString()+' J';
+  document.getElementById('peV').textContent=Math.round(PE).toLocaleString()+' J';
+  document.getElementById('teV').textContent=Math.round(E).toLocaleString()+' J'
+}
+
+document.getElementById('massR').oninput=function(){
+  document.getElementById('massV').textContent=this.value;
+  drawWheel();drawGraph();updateCards()
+};
+
+drawWheel();drawGraph();updateCards();
+</script>
+</body>
+</html>
